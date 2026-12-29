@@ -1,106 +1,335 @@
 import sys
+import random
 import pygame
 
 pygame.init()
-pygame.mixer.init()
 
-screen = pygame.display.set_mode((800, 600))
+# ---------- Размер окна и основные настройки ----------
+WIDTH, HEIGHT = 900, 600
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("Winter Adventure")
 clock = pygame.time.Clock()
-font = pygame.font.SysFont("arial", 32)
-small_font = pygame.font.SysFont("arial", 20)
 
-state = "menu"
-selected_level = 1
-sound_enabled = True
+# ---------- Цвета ----------
+DARK = (20, 17, 38)
+PURPLE = (65, 43, 82)
+PINK = (220, 100, 160)
+LIGHT = (255, 230, 240)
+WHITE = (255, 255, 255)
+GREEN = (40, 130, 75)
+ORANGE = (255, 140, 0)
 
-buttons = {
-    "Играть": pygame.Rect(300, 180, 200, 50),
-    "Настройки": pygame.Rect(300, 250, 200, 50),
-    "Рекорды": pygame.Rect(300, 320, 200, 50),
-    "Выход": pygame.Rect(300, 390, 200, 50),
-}
+font = pygame.font.Font(None, 42)
+big_font = pygame.font.Font(None, 85)
+small_font = pygame.font.Font(None, 30)
 
-levels = {}
-for i in range(6):
-    x = 140 + (i % 3) * 180
-    y = 180 + (i // 3) * 80
-    levels[i + 1] = pygame.Rect(x, y, 160, 60)
-
-# Компактная кнопка звука в левом верхнем углу
-btn_sound = pygame.Rect(15, 15, 130, 36)
-btn_back = pygame.Rect(300, 450, 200, 50)
+# ---------- Язык и перевод ----------
+LANGUAGES = {"ru": "ru", "bebebe": "bebebe"}
+current_lang = "ru"
 
 
-def toggle_sound():
-    global sound_enabled
-    sound_enabled = not sound_enabled
-    volume = 1.0 if sound_enabled else 0.0
-    pygame.mixer.music.set_volume(volume)
-    for ch in range(pygame.mixer.get_num_channels()):
-        pygame.mixer.Channel(ch).set_volume(volume)
+def bebebe(text: str) -> str:
+    words = text.split()
+    out = []
+    for word in words:
+        prefix, suffix = "", ""
+        while word and not word[0].isalnum():
+            prefix += word[0]
+            word = word[1:]
+        while word and not word[-1].isalnum():
+            suffix = word[-1] + suffix
+            word = word[:-1]
+        out.append(prefix + "БЕБЕБЕ" + suffix)
+    return " ".join(out)
 
 
-def draw_btn(rect, text, btn_font=font, active=False):
-    color = (140, 30, 180) if active else (70, 0, 100)
+def T(text: str) -> str:
+    return bebebe(text) if current_lang == "bebebe" else text
+
+
+def set_language(choice: str) -> str:
+    global current_lang
+    if choice in LANGUAGES:
+        current_lang = LANGUAGES[choice]
+        return "Язык переключён."
+    return "Такого языка нет."
+
+
+# ---------- Настройки ----------
+music = True
+brightness = 70
+records = 0
+
+
+def measure_volume() -> str:
+    # pygame не записывает звук с микрофона, поэтому оставлена исходная заглушка.
+    level = random.randint(0, 100)
+    return f"Текущий уровень громкости: {level}% (заглушка, микрофон не опрошен)."
+
+
+def change_brightness(delta: int) -> str:
+    global brightness
+    brightness = max(0, min(100, brightness + delta))
+    return f"Яркость установлена на {brightness}% (заглушка, экран не изменён)."
+
+
+# ---------- Снег и фон ----------
+snow = []
+for _ in range(100):
+    snow.append([
+        random.randint(0, WIDTH),
+        random.randint(0, HEIGHT),
+        random.randint(1, 3),
+    ])
+
+
+def draw_text(text, text_font, color, x, y):
+    image = text_font.render(T(text), True, color)
+    rect = image.get_rect(center=(x, y))
+    screen.blit(image, rect)
+
+
+def draw_background():
+    screen.fill(DARK)
+
+    for i in range(35):
+        x = (i * 97) % WIDTH
+        y = (i * 53) % HEIGHT
+        pygame.draw.rect(screen, (100, 90, 150), (x, y, 4, 4))
+
+    # Ёлка
+    pygame.draw.rect(screen, (90, 45, 35), (430, 450, 40, 70))
+    pygame.draw.polygon(screen, GREEN, [(450, 170), (340, 330), (560, 330)])
+    pygame.draw.polygon(screen, (30, 110, 65), [(450, 250), (315, 430), (585, 430)])
+    pygame.draw.polygon(screen, (20, 90, 55), [(450, 330), (290, 500), (610, 500)])
+
+    for x, y in [(420, 290), (480, 320), (390, 390), (500, 410), (450, 460), (530, 360)]:
+        pygame.draw.rect(screen, PINK, (x, y, 12, 12))
+
+    pygame.draw.polygon(
+        screen,
+        (255, 220, 80),
+        [(450, 120), (460, 150), (490, 150), (465, 170),
+         (475, 200), (450, 180), (425, 200), (435, 170),
+         (410, 150), (440, 150)],
+    )
+
+    for flake in snow:
+        pygame.draw.rect(screen, WHITE, (flake[0], flake[1], flake[2], flake[2]))
+        flake[1] += flake[2]
+        if flake[1] > HEIGHT:
+            flake[1] = 0
+            flake[0] = random.randint(0, WIDTH)
+
+
+def draw_button(text, y, width=300, x=300):
+    mouse = pygame.mouse.get_pos()
+    rect = pygame.Rect(x, y, width, 65)
+    hover = rect.collidepoint(mouse)
+    color = (110, 65, 130) if hover else PURPLE
+
+    pygame.draw.rect(screen, PINK, (rect.x - 5, rect.y - 5, rect.width + 10, rect.height + 10))
     pygame.draw.rect(screen, color, rect)
-    txt = btn_font.render(text, True, (255, 255, 255))
-    screen.blit(txt, txt.get_rect(center=rect.center))
+    pygame.draw.rect(screen, LIGHT, rect, 3)
+    draw_text(text, font, WHITE, rect.centerx, y + 32)
+    return rect
 
 
-while True:
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            pygame.quit()
-            sys.exit()
+# ---------- Платформер из первого кода ----------
+def play_level(level_number: int) -> str:
+    x, y, vy = 300, 100, 0
+    on_ground = True
+    running = True
+    result = "playing"
 
-        if event.type == pygame.MOUSEBUTTONDOWN:
-            if state == "menu":
-                for name, rect in buttons.items():
+    # Сохраняются исходные четыре параметра управления персонажем.
+    GRAVITY = 0.8
+    JUMP = -12
+    FLOOR = 440
+    SPD = 5
+
+    while running:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return "quit"
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                return "menu"
+
+        keys = pygame.key.get_pressed()
+        x += (keys[pygame.K_RIGHT] - keys[pygame.K_LEFT]) * SPD
+        x = max(0, min(x, WIDTH - 40))
+
+        if keys[pygame.K_SPACE] and on_ground:
+            vy, on_ground = JUMP, False
+
+        vy += GRAVITY
+        y += vy
+
+        if y + 60 >= FLOOR:
+            y, vy, on_ground = FLOOR - 60, 0, True
+
+        draw_background()
+        draw_text(f"Уровень {level_number}", font, LIGHT, WIDTH // 2, 45)
+        draw_text("← → движение   SPACE прыжок   ESC назад", small_font, WHITE, WIDTH // 2, 80)
+        pygame.draw.rect(screen, ORANGE, (x, y, 40, 60))
+        pygame.draw.line(screen, (200, 200, 200), (0, FLOOR), (WIDTH, FLOOR), 2)
+        pygame.display.flip()
+        clock.tick(60)
+
+    return result
+
+
+# ---------- Окно настроек ----------
+def settings_page() -> str:
+    global music
+    status = ""
+    status_timer = 0
+    buttons = [
+        (pygame.Rect(220, 170, 460, 55), "volume"),
+        (pygame.Rect(220, 245, 220, 55), "brightness_down"),
+        (pygame.Rect(460, 245, 220, 55), "brightness_up"),
+        (pygame.Rect(220, 320, 460, 55), "language"),
+        (pygame.Rect(220, 395, 460, 55), "back"),
+    ]
+
+    while True:
+        dt = clock.tick(60)
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return "quit"
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                return "menu"
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                for rect, action in buttons:
                     if rect.collidepoint(event.pos):
-                        if name == "Выход":
-                            pygame.quit()
-                            sys.exit()
-                        state = name
+                        if action == "volume":
+                            status = measure_volume()
+                        elif action == "brightness_down":
+                            status = change_brightness(-5)
+                        elif action == "brightness_up":
+                            status = change_brightness(5)
+                        elif action == "language":
+                            choice = "bebebe" if current_lang == "ru" else "ru"
+                            status = set_language(choice)
+                        elif action == "back":
+                            return "menu"
+                        status_timer = 4000
 
-            elif state == "Играть":
-                for lvl, rect in levels.items():
-                    if rect.collidepoint(event.pos):
-                        selected_level = lvl
-                        state = "level"
-                if btn_back.collidepoint(event.pos):
-                    state = "menu"
+        if status:
+            status_timer -= dt
+            if status_timer <= 0:
+                status = ""
+                status_timer = 0
 
-            elif state == "level":
-                if btn_sound.collidepoint(event.pos):
-                    toggle_sound()
-                elif btn_back.collidepoint(event.pos):
-                    state = "Играть"
+        draw_background()
+        draw_text("=== Меню настроек ===", big_font, (210, 220, 255), WIDTH // 2, 85)
+        draw_text(f"Яркость: {brightness}%", font, WHITE, WIDTH // 2, 135)
 
-            elif btn_back.collidepoint(event.pos):
-                state = "menu"
+        labels = [
+            "1. Измерить громкость звука",
+            "−",
+            "+",
+            "3. Язык: русский / БЕБЕБЕ",
+            "Назад",
+        ]
+        for (rect, _), label in zip(buttons, labels):
+            mouse_over = rect.collidepoint(pygame.mouse.get_pos())
+            color = (110, 65, 130) if mouse_over else PURPLE
+            pygame.draw.rect(screen, PINK, rect.inflate(10, 10))
+            pygame.draw.rect(screen, color, rect)
+            pygame.draw.rect(screen, LIGHT, rect, 3)
+            draw_text(label, font, WHITE, rect.centerx, rect.centery)
 
-    screen.fill((112, 0, 153))
+        if status:
+            draw_text(status, small_font, WHITE, WIDTH // 2, 490)
 
-    if state == "menu":
-        for name, rect in buttons.items():
-            draw_btn(rect, name)
+        pygame.display.flip()
 
-    elif state == "Играть":
-        for lvl, rect in levels.items():
-            draw_btn(rect, f"Уровень {lvl}")
-        draw_btn(btn_back, "Назад")
 
-    elif state == "level":
-        sound_text = "Звук: ВКЛ" if sound_enabled else "Звук: ВЫКЛ"
-        draw_btn(btn_sound, sound_text, btn_font=small_font, active=sound_enabled)
+# ---------- Главное меню ----------
+def run_game():
+    global records
+    page = "menu"
+    selected_level = 1
+    running = True
 
-        text = font.render(f"Вы запустили Уровень {selected_level}!", True, (255, 255, 255))
-        screen.blit(text, text.get_rect(center=(400, 250)))
-        draw_btn(btn_back, "Назад")
+    while running:
+        draw_background()
 
-    else:
-        text = font.render(f"Раздел: {state}", True, (255, 255, 255))
-        screen.blit(text, text.get_rect(center=(400, 250)))
+        if page == "menu":
+            draw_text("WINTER ADVENTURE", big_font, LIGHT, WIDTH // 2, 85)
+            menu_rects = {
+                "play": draw_button("Играть", 220),
+                "settings": draw_button("Настройки", 310),
+                "records": draw_button("Рекорды", 400),
+                "quit": draw_button("Выход", 490),
+            }
+        elif page == "levels":
+            draw_text("ВЫБЕРИ УРОВЕНЬ", big_font, LIGHT, WIDTH // 2, 95)
+            level_rects = {}
+            for i in range(6):
+                level = i + 1
+                col, row = i % 3, i // 3
+                level_rects[level] = draw_button(
+                    f"Уровень {level}", 180 + row * 90, width=220, x=100 + col * 260
+                )
+            back_rect = draw_button("Назад", 430)
+        elif page == "records":
+            draw_text("РЕКОРДЫ", big_font, LIGHT, WIDTH // 2, 150)
+            draw_text(f"Твой рекорд: {records}", font, WHITE, WIDTH // 2, 280)
+            back_rect = draw_button("Назад", 400)
+        elif page == "game_info":
+            draw_text("ИГРА НАЧАЛАСЬ!", big_font, LIGHT, WIDTH // 2, 230)
+            draw_text("Выбери уровень, чтобы начать приключение", font, WHITE, WIDTH // 2, 320)
+            back_rect = draw_button("Назад", 420)
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+                continue
+            if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
+                continue
+
+            mouse = event.pos
+            if page == "menu":
+                if menu_rects["play"].collidepoint(mouse):
+                    page = "levels"
+                elif menu_rects["settings"].collidepoint(mouse):
+                    result = settings_page()
+                    if result == "quit":
+                        running = False
+                elif menu_rects["records"].collidepoint(mouse):
+                    page = "records"
+                elif menu_rects["quit"].collidepoint(mouse):
+                    running = False
+            elif page == "levels":
+                selected = next((lvl for lvl, rect in level_rects.items() if rect.collidepoint(mouse)), None)
+                if selected is not None:
+                    selected_level = selected
+                    result = play_level(selected_level)
+                    if result == "quit":
+                        running = False
+                    else:
+                        records += 1
+                        page = "menu"
+                elif back_rect.collidepoint(mouse):
+                    page = "menu"
+            elif page == "records":
+                if back_rect.collidepoint(mouse):
+                    page = "menu"
+            elif page == "game_info":
+                if back_rect.collidepoint(mouse):
+                    page = "menu"
+
+        pygame.display.flip()
+        clock.tick(60)
+
+    pygame.quit()
+    sys.exit()
+
+
+if __name__ == "__main__":
+    run_game()
         draw_btn(btn_back, "Назад")
 
     pygame.display.flip()
